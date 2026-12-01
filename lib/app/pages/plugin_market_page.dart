@@ -400,6 +400,24 @@ class _PluginMarketPageState extends State<PluginMarketPage> {
     );
   }
 
+  /// 升级时算出「这次多要了哪些权限」。
+  ///
+  /// 升级对话框列的是**新版本全部权限**，用户没法一眼看出变化 ——
+  /// 而"悄悄多要一个读任务的权限"正是最该被看见的。读不到旧清单就返回空，
+  /// 界面不显示这一块（不显示比显示错的强）。
+  Future<Set<String>> _addedPermissions(
+    PluginMarketStore store,
+    PluginIndexEntry entry,
+  ) async {
+    for (final plugin in store.installed) {
+      if (plugin.pluginId != entry.id) continue;
+      final old = await store.installer.readInstalledManifest(plugin);
+      if (old == null) return const <String>{};
+      return entry.permissions.difference(old.permissions.toSet());
+    }
+    return const <String>{};
+  }
+
   /// 安装前告知权限。**没有权限也要弹** ——
   /// 让"这个插件什么都不碰"成为一个明确的信息，而不是一片空白。
   ///
@@ -414,6 +432,11 @@ class _PluginMarketPageState extends State<PluginMarketPage> {
     final scheme = Theme.of(context).colorScheme;
     final permissions = PermissionCopy.sorted(entry.permissions);
     final hasDestructive = permissions.any(PermissionCopy.isDestructive);
+    // 注意这里**不 await**：算"新增权限"要读已装版本的清单（真实文件 IO），
+    // await 会让整个确认框延迟出现 —— 用户点「升级」之后要等一下才有反应。
+    // 改成把 future 交给对话框里的 FutureBuilder，框先出来、提示随后补。
+    final addedFuture =
+        isUpdate ? _addedPermissions(store, entry) : Future<Set<String>>.value(const <String>{});
 
     final confirmed = await showDialog<bool>(
       context: context,
@@ -437,6 +460,28 @@ class _PluginMarketPageState extends State<PluginMarketPage> {
                 style: TextStyle(fontSize: 12, color: scheme.onSurfaceVariant),
               ),
             ],
+            FutureBuilder<Set<String>>(
+              future: addedFuture,
+              builder: (ctx, snapshot) {
+                final added = snapshot.data ?? const <String>{};
+                if (added.isEmpty) return const SizedBox.shrink();
+                return Padding(
+                  padding: const EdgeInsets.only(top: 10),
+                  child: Container(
+                    width: double.infinity,
+                    padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
+                    decoration: BoxDecoration(
+                      color: scheme.errorContainer.withValues(alpha: 0.4),
+                      borderRadius: BorderRadius.circular(8),
+                    ),
+                    child: Text(
+                      '这次升级新增：${PermissionCopy.sorted(added).map(PermissionCopy.label).join('；')}',
+                      style: TextStyle(fontSize: 12.5, height: 1.4, color: scheme.error),
+                    ),
+                  ),
+                );
+              },
+            ),
             const SizedBox(height: 14),
             if (permissions.isEmpty)
               Text(

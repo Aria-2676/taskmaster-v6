@@ -19,6 +19,8 @@ class Task {
     this.createdAt,
     this.completedAt,
     this.remindAt,
+    this.recurrence = Recurrence.none,
+    this.loopId,
     this.tags = const <Tag>[],
   });
 
@@ -34,6 +36,8 @@ class Task {
       createdAt: TaskDate.parseTime(row[TaskCol.createdAt] as String?),
       completedAt: TaskDate.parseTime(row[TaskCol.completedAt] as String?),
       remindAt: row[TaskCol.remindAt] as String?,
+      recurrence: row[TaskCol.recurrence] as String? ?? Recurrence.none,
+      loopId: row[TaskCol.loopId] as String?,
       tags: tags,
     );
   }
@@ -46,6 +50,16 @@ class Task {
   /// 存字符串而不是 DateTime：它是"用户设定的墙上时间"，
   /// 序列化进 SQLite 时不该被时区来回换算（换算一次就少一小时那种 bug 见多了）。
   final String? remindAt;
+
+  /// 循环规则：`none` / `daily` / `weekly` / `monthly`。
+  /// 不是 `none` 的就是**模板**（不出现在日列表，由它生成实例）。
+  final String recurrence;
+
+  /// 实例指回模板（`task:<模板id>`）；普通任务和模板本身为空。
+  final String? loopId;
+
+  /// 这条是不是自动生成的循环实例。
+  bool get isRecurringInstance => loopId != null;
   final String? description;
 
   /// 属于哪一天（本地日期，零点）
@@ -147,4 +161,26 @@ class TaskDate {
 
   static DateTime? parseTime(String? s) =>
       s == null ? null : DateTime.tryParse(s)?.toLocal();
+}
+
+/// 循环规则的取值。
+///
+/// 用常量类而不是 enum：**值会落到数据库里**，enum 改名或重排会悄悄破坏存量数据。
+/// 这几个字符串在 `docs/plugin-contract.md` 里给插件看的是同一套。
+class Recurrence {
+  const Recurrence._();
+
+  static const String none = 'none';
+  static const String daily = 'daily';
+  static const String weekly = 'weekly';
+  static const String monthly = 'monthly';
+
+  static const List<String> values = <String>[none, daily, weekly, monthly];
+
+  static String label(String rule) => switch (rule) {
+        daily => '每天',
+        weekly => '每周',
+        monthly => '每月',
+        _ => '不重复',
+      };
 }

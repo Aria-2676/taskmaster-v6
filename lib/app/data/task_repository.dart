@@ -1,3 +1,4 @@
+import 'package:flutter/foundation.dart';
 import 'package:sqflite/sqflite.dart';
 
 import '../../core/data/v6_schema.dart';
@@ -32,7 +33,7 @@ class TaskRepository {
         WHERE tt.${TaskTagCol.taskId} = t.${TaskCol.id}
       ) AS tag_ids
       FROM ${V6Table.tasks} t
-      WHERE t.${TaskCol.cplTime} = ?
+      WHERE t.${TaskCol.cplTime} = ? AND t.${TaskCol.recurrence} = 'none'
       ORDER BY t.${TaskCol.isOk} ASC, $_priorityRank, t.${TaskCol.createdAt} ASC
     ''', <Object?>[TaskDate.dayKey(day)]);
     return _hydrate(rows);
@@ -44,6 +45,7 @@ class TaskRepository {
       SELECT ${TaskCol.cplTime} AS d, COUNT(*) AS n
       FROM ${V6Table.tasks}
       WHERE ${TaskCol.cplTime} >= ? AND ${TaskCol.cplTime} <= ?
+        AND ${TaskCol.recurrence} = 'none'
       GROUP BY ${TaskCol.cplTime}
     ''', <Object?>[TaskDate.dayKey(from), TaskDate.dayKey(to)]);
     return <DateTime, int>{
@@ -62,6 +64,7 @@ class TaskRepository {
       ) AS tag_ids
       FROM ${V6Table.tasks} t
       WHERE t.${TaskCol.cplTime} >= ? AND t.${TaskCol.cplTime} <= ?
+        AND t.${TaskCol.recurrence} = 'none'
       ORDER BY t.${TaskCol.cplTime} ASC, $_priorityRank
       LIMIT ?
     ''', <Object?>[TaskDate.dayKey(from), TaskDate.dayKey(to), limit]);
@@ -82,6 +85,7 @@ class TaskRepository {
       ) AS tag_ids
       FROM ${V6Table.tasks} t
       WHERE t.${TaskCol.cplTime} < ? AND t.${TaskCol.isOk} = 0
+        AND t.${TaskCol.recurrence} = 'none'
       ORDER BY t.${TaskCol.cplTime} DESC, $_priorityRank
       LIMIT ?
     ''', <Object?>[TaskDate.dayKey(before), limit]);
@@ -104,10 +108,154 @@ class TaskRepository {
       ) AS tag_ids
       FROM ${V6Table.tasks} t
       WHERE (t.${TaskCol.title} LIKE ? ESCAPE '\\' OR t.${TaskCol.description} LIKE ? ESCAPE '\\')
+        AND t.${TaskCol.recurrence} = 'none'
       ORDER BY t.${TaskCol.isOk} ASC, t.${TaskCol.cplTime} DESC, $_priorityRank
       LIMIT ?
     ''', <Object?>[like, like, limit]);
     return _hydrate(rows);
+  }
+
+  /// 循环任务的实例前缀。`loop_id` 将来可能被别的功能复用，加前缀免得混淆。
+  static const String _loopPrefix = 'task:';
+
+  static String loopIdOf(int templateId) => '$_loopPrefix$templateId';
+
+  /// 实例对应的模板 id。不是实例（普通任务/模板本身）返回 null。
+  static int? templateIdFromLoopId(String? loopId) {
+    if (loopId == null || !loopId.startsWith(_loopPrefix)) return null;
+    return int.tryParse(loopId.substring(_loopPrefix.length));
+  }
+
+  /// 给 [day] 补生成所有该出现的循环任务实例，返回新生成的条数。
+  ///
+  /// 幂等：同一条模板在同一天最多一条（靠 `loop_id + cpl_time` 判断）。
+  /// 先一次查出"这天已有的实例"，而不是每个模板查一次 —— 模板可能有几十条，
+  /// 逐个查会在每次切日期时都打几十次 SQL。
+  Future<int> ensureRecurringFor(DateTime day) async {
+    final key = TaskDate.dayKey(day);
+    final day0 = DateTime(day.year, day.month, day.day);
+
+    final templates = await _db.query(
+      V6Table.tasks,
+      where: '${TaskCol.recurrence} != ?',
+      whereArgs: <Object?>['none'],
+    );
+    if (templates.isEmpty) return 0;
+
+    final existingRows = await _db.query(
+      V6Table.tasks,
+      columns: <String>[TaskCol.loopId],
+      where: '${TaskCol.cplTime} = ? AND ${TaskCol.loopId} IS NOT NULL',
+      whereArgs: <Object?>[key],
+    );
+    final existing = existingRows
+        .map((r) => r[TaskCol.loopId])
+        .whereType<String>()
+        .toSet();
+
+    var created = 0;
+    await _db.transaction((txn) async {
+      for (final row in templates) {
+        final templateId = row[TaskCol.id] as int;
+        final rule = row[TaskCol.recurrence] as String? ?? 'none';
+        final start = TaskDate.parseDay(row[TaskCol.cplTime] as String);
+        if (!_matchesRule(rule, start, day0)) continue;
+
+        final loopId = loopIdOf(templateId);
+        if (existing.contains(loopId)) continue;
+
+        final newId = await txn.insert(V6Table.tasks, <String, Object?>{
+          TaskCol.title: row[TaskCol.title],
+          TaskCol.description: row[TaskCol.description],
+          TaskCol.isWord: row[TaskCol.isWord] ?? 0,
+          TaskCol.isOk: 0,
+          TaskCol.cplTime: key,
+          TaskCol.recurrence: 'none',
+          TaskCol.loopId: loopId,
+          TaskCol.estimatedMinutes: row[TaskCol.estimatedMinutes],
+          TaskCol.priority: row[TaskCol.priority] ?? 'white',
+          TaskCol.createdAt: TaskDate.timeKey(DateTime.now()),
+        });
+
+        // 标签也跟着复制，否则"每周读一章"这种带标签的任务会一天天掉标签
+        final tagRows = await txn.query(
+          V6Table.taskTags,
+          columns: <String>[TaskTagCol.tagId],
+          where: '${TaskTagCol.taskId} = ?',
+          whereArgs: <Object?>[templateId],
+        );
+        for (final tagRow in tagRows) {
+          await txn.insert(V6Table.taskTags, <String, Object?>{
+            TaskTagCol.taskId: newId,
+            TaskTagCol.tagId: tagRow[TaskTagCol.tagId],
+          });
+        }
+        existing.add(loopId);
+        created++;
+      }
+    });
+    if (created > 0) {
+      debugPrint('[loop] $key 生成了 $created 条循环任务实例');
+    }
+    return created;
+  }
+
+  /// 这条规则在 [day] 是否命中。[start] 是起始日（只取年月日）。
+  static bool _matchesRule(String rule, DateTime start, DateTime day) {
+    final from = DateTime(start.year, start.month, start.day);
+    if (day.isBefore(from)) return false;
+    switch (rule) {
+      case 'daily':
+        return true;
+      case 'weekly':
+        return day.weekday == from.weekday;
+      case 'monthly':
+        // 起始日是 31 号、当月只有 30 天时落在最后一天。
+        // 不做这一步的话，"每月 31 号"在 2/4/6/9/11 月永远不出现。
+        final lastDay = DateTime(day.year, day.month + 1, 0).day;
+        final target = from.day > lastDay ? lastDay : from.day;
+        return day.day == target;
+      default:
+        return false;
+    }
+  }
+
+  /// 改循环规则（`none` = 取消循环，这条任务变回普通任务）。
+  Future<void> setRecurrence(int id, String rule) async {
+    await _db.update(
+      V6Table.tasks,
+      <String, Object?>{TaskCol.recurrence: rule},
+      where: '${TaskCol.id} = ?',
+      whereArgs: <Object?>[id],
+    );
+  }
+
+  /// 按 id 取单条任务（含标签）。找不到返回 null。
+  Future<Task?> taskById(int id) async {
+    final rows = await _db.rawQuery('''
+      SELECT t.*, (
+        SELECT GROUP_CONCAT(${TaskTagCol.tagId})
+        FROM ${V6Table.taskTags} tt
+        WHERE tt.${TaskTagCol.taskId} = t.${TaskCol.id}
+      ) AS tag_ids
+      FROM ${V6Table.tasks} t
+      WHERE t.${TaskCol.id} = ?
+      LIMIT 1
+    ''', <Object?>[id]);
+    if (rows.isEmpty) return null;
+    final tasks = await _hydrate(rows);
+    return tasks.isEmpty ? null : tasks.single;
+  }
+
+  /// 所有循环任务的模板（不按日期，专供设置界面）。
+  Future<List<Task>> recurringTemplates() async {
+    final rows = await _db.query(
+      V6Table.tasks,
+      where: '${TaskCol.recurrence} != ?',
+      whereArgs: <Object?>['none'],
+      orderBy: '${TaskCol.createdAt} ASC',
+    );
+    return rows.map((r) => Task.fromRow(r)).toList();
   }
 
   /// 所有设了提醒的任务（含已过点的，交给调用方判断）。
@@ -123,6 +271,7 @@ class TaskRepository {
       ) AS tag_ids
       FROM ${V6Table.tasks} t
       WHERE t.${TaskCol.remindAt} IS NOT NULL AND t.${TaskCol.remindAt} != ''
+        AND t.${TaskCol.recurrence} = 'none'
       ORDER BY t.${TaskCol.remindAt} ASC
       LIMIT 200
     ''');

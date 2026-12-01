@@ -527,6 +527,9 @@ void main() {
       expect(find.text('v1.0.0 → v1.1.0'), findsOneWidget);
 
       await tester.tap(find.text('升级'));
+      // 升级对话框出现前要读一次已装清单（算「这次新增了哪些权限」），
+      // 那是真实文件 IO —— 在 pumpAndSettle 里不会自己完成，得给它一个窗口
+      await tester.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 100)));
       await tester.pumpAndSettle();
       expect(find.text('升级「使用说明」？'), findsOneWidget);
       expect(find.text('升级会保留这个插件已有的数据。'), findsOneWidget);

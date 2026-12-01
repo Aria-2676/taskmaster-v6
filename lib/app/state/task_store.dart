@@ -149,6 +149,13 @@ class TaskStore extends ChangeNotifier {
     if (day != null) {
       _day = DateTime(day.year, day.month, day.day);
     }
+    // 先补生成这一天的循环任务实例，再读 —— 顺序反了的话，第一次打开那天
+    // 会看到一个没有实例的空列表，用户以为任务丢了
+    try {
+      await _repo.ensureRecurringFor(_day);
+    } catch (error) {
+      debugPrint('[loop] 补生成失败：$error');
+    }
     _loading = true;
     notifyListeners();
 
@@ -187,6 +194,9 @@ class TaskStore extends ChangeNotifier {
   /// 全局搜索。走 repo 而不是拿 `_tasks` 过滤 —— `_tasks` 只有当前选中那一天。
   Future<List<Task>> search(String keyword, {int limit = 50}) =>
       _repo.search(keyword, limit: limit);
+
+  /// 按 id 取任务。编辑页要从「实例」跳到它的「模板」时用。
+  Future<Task?> findById(int id) => _repo.taskById(id);
 
   /// 启动时把所有提醒重新排进系统闹钟。由应用层在 store 就绪后调一次。
   Future<void> resyncReminders() async {
@@ -230,6 +240,7 @@ class TaskStore extends ChangeNotifier {
     List<int> tagIds = const <int>[],
     DateTime? day,
     String? remindAt,
+    String recurrence = Recurrence.none,
   }) async {
     final trimmed = title.trim();
     if (trimmed.isEmpty) return;
@@ -243,6 +254,9 @@ class TaskStore extends ChangeNotifier {
       remindAt: remindAt,
       tagIds: tagIds,
     );
+    if (recurrence != Recurrence.none) {
+      await _repo.setRecurrence(id, recurrence);
+    }
     await load();
     if (remindAt != null) {
       unawaited(TaskReminderScheduler.instance.sync(Task(
@@ -265,6 +279,7 @@ class TaskStore extends ChangeNotifier {
     required String priority,
     int? estimatedMinutes,
     String? remindAt,
+    String recurrence = Recurrence.none,
     required List<int> tagIds,
   }) async {
     final trimmed = title.trim();
@@ -281,6 +296,10 @@ class TaskStore extends ChangeNotifier {
       estimatedMinutes: estimatedMinutes,
       tagIds: tagIds,
     );
+    if (recurrence != task.recurrence) {
+      // 模板会从日列表消失、实例会出现 —— 必须重新加载才看得到
+      await _repo.setRecurrence(task.id, recurrence);
+    }
     await load();
     // 提醒排期跟着保存走：改了时间就重排，清空就撤掉
     unawaited(TaskReminderScheduler.instance.sync(Task(

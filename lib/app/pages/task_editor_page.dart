@@ -4,6 +4,7 @@ import 'package:flutter/material.dart';
 
 import '../../core/field/task_field.dart';
 import '../models/editor_form.dart';
+import '../data/task_repository.dart';
 import '../models/task.dart';
 import '../state/field_store.dart';
 import '../../core/services/local_notification_service.dart';
@@ -275,6 +276,9 @@ class TaskEditorContentState extends State<TaskEditorContent> {
   /// 提醒时间（`yyyy-MM-dd HH:mm`）。null = 不提醒。
   late String? _remindAt = widget.task?.remindAt;
 
+  /// 循环规则。改成非 none 之后这条会变成模板（从日列表消失，按规则生成实例）。
+  late String _recurrence = widget.task?.recurrence ?? Recurrence.none;
+
   /// 用户动过的字段。**没动过 = 保存时写回原值（可能是 null）**，
   /// 这是"默认值不回写"的实现点。
   final Set<String> _touched = <String>{};
@@ -346,6 +350,7 @@ class TaskEditorContentState extends State<TaskEditorContent> {
           priority: _priority,
           estimatedMinutes: minutes,
           remindAt: _remindAt,
+          recurrence: _recurrence,
           tagIds: _tagIds.toList(),
         );
       } else {
@@ -357,6 +362,7 @@ class TaskEditorContentState extends State<TaskEditorContent> {
           priority: _priority,
           estimatedMinutes: minutes,
           remindAt: _remindAt,
+          recurrence: _recurrence,
           tagIds: _tagIds.toList(),
         );
       }
@@ -453,6 +459,120 @@ class TaskEditorContentState extends State<TaskEditorContent> {
     };
   }
 
+  /// 自动生成的实例要说明它从哪来，并给一条回到规则的路 ——
+  /// 模板被日列表排除掉了（否则和实例长得一模一样），没有这个入口就再也找不到它。
+  Widget? _instanceHint(ColorScheme scheme) {
+    final loopId = widget.task?.loopId;
+    if (loopId == null) return null;
+    final templateId = TaskRepository.templateIdFromLoopId(loopId);
+    if (templateId == null) return null;
+
+    return Row(
+      children: <Widget>[
+        Icon(Icons.repeat, size: 15, color: scheme.onSurfaceVariant),
+        const SizedBox(width: 8),
+        Expanded(
+          child: Text(
+            '由循环规则生成',
+            style: TextStyle(fontSize: 12, color: scheme.onSurfaceVariant),
+          ),
+        ),
+        TextButton(
+          onPressed: () => _openTemplate(templateId),
+          style: TextButton.styleFrom(
+            visualDensity: VisualDensity.compact,
+            padding: const EdgeInsets.symmetric(horizontal: 8),
+          ),
+          child: const Text('编辑规则', style: TextStyle(fontSize: 12.5)),
+        ),
+      ],
+    );
+  }
+
+  Future<void> _openTemplate(int templateId) async {
+    final template = await widget.store.findById(templateId);
+    if (!mounted) return;
+    if (template == null) {
+      // 模板删了，实例的 loop_id 就悬空了。说清楚，别让"编辑规则"点了没反应。
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(
+          content: Text('循环规则已经不在了（这条任务被单独删掉即可）'),
+          duration: Duration(seconds: 2),
+        ),
+      );
+      return;
+    }
+    await Navigator.of(context).push(
+      MaterialPageRoute<void>(
+        builder: (_) => Scaffold(
+          appBar: AppBar(title: const Text('重复规则', style: TextStyle(fontSize: 16))),
+          body: TaskEditorContent(
+            store: widget.store,
+            fields: widget.fields,
+            task: template,
+            form: EditorForm.full,
+          ),
+        ),
+      ),
+    );
+  }
+
+  /// 「重复」这一行。设了之后这条任务变成模板，按规则每天/周/月生成实例。
+  Widget _recurrenceRow(ColorScheme scheme) {
+    final on = _recurrence != Recurrence.none;
+    return Row(
+      children: <Widget>[
+        Icon(
+          Icons.repeat,
+          size: 18,
+          color: on ? scheme.primary : scheme.onSurfaceVariant,
+        ),
+        const SizedBox(width: 10),
+        const Expanded(
+          child: Text('重复', style: TextStyle(fontSize: 13.5)),
+        ),
+        TextButton(
+          onPressed: _pickRecurrence,
+          child: Text(
+            Recurrence.label(_recurrence),
+            style: TextStyle(
+              // 选了重复时高亮，一眼能看出这条不是一次性的
+              color: on ? scheme.primary : null,
+              fontWeight: on ? FontWeight.w600 : null,
+            ),
+          ),
+        ),
+      ],
+    );
+  }
+
+  Future<void> _pickRecurrence() async {
+    final picked = await showModalBottomSheet<String>(
+      context: context,
+      showDragHandle: true,
+      builder: (ctx) => SafeArea(
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: <Widget>[
+            for (final rule in Recurrence.values)
+              ListTile(
+                title: Text(Recurrence.label(rule)),
+                trailing: rule == _recurrence
+                    ? const Icon(Icons.check, size: 18)
+                    : null,
+                onTap: () => Navigator.pop(ctx, rule),
+              ),
+          ],
+        ),
+      ),
+    );
+    if (picked == null || !mounted) return;
+    setState(() {
+      _recurrence = picked;
+      _dirty = true;
+    });
+  }
+
   /// 「提醒」这一行：没设时是个引导，设了显示时间 + 清除。
   Widget _remindRow(ColorScheme scheme) {
     final at = TaskReminderScheduler.parseRemindAt(_remindAt);
@@ -537,11 +657,19 @@ class TaskEditorContentState extends State<TaskEditorContent> {
       rows.add(const SizedBox(height: 18));
     }
 
-    // 提醒不放进 FieldCatalog：它不是一个「字段」，而是这条任务的一个开关。
-    // 藏起来会让用户以为没设提醒（字段管理里「隐藏」的语义是「别占地方」，
-    // 而不是「这个能力不存在」）。
+    // 重复与提醒都不放进 FieldCatalog：它们不是「字段」，而是任务的两个开关。
+    // 藏起来会让用户以为没这个能力（字段管理里「隐藏」的语义是「别占地方」，
+    // 而不是「这个功能不存在」）。
+    rows.add(_recurrenceRow(scheme));
+    rows.add(const SizedBox(height: 18));
     rows.add(_remindRow(scheme));
     rows.add(const SizedBox(height: 18));
+
+    final hint = _instanceHint(scheme);
+    if (hint != null) {
+      rows.add(hint);
+      rows.add(const SizedBox(height: 8));
+    }
 
     if (_showHidden) {
       for (final field in _hiddenWithValues) {

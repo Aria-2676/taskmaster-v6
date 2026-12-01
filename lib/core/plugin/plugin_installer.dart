@@ -1,6 +1,8 @@
 import 'dart:convert';
 import 'dart:io';
 
+import 'package:flutter/foundation.dart';
+
 import 'package:path/path.dart' as p;
 import 'package:sqflite/sqflite.dart';
 
@@ -251,6 +253,20 @@ class PluginInstaller {
       throw const PluginInstallException('plugin.json 顶层必须是对象');
     }
     return PluginManifest.parse(Map<String, Object?>.from(decoded));
+  }
+
+  /// 读**已装版本**的清单。升级前比对权限用。
+  ///
+  /// 读不到返回 null（目录被清理/清单损坏）：那种情况算不出"这次新增了什么"，界面按
+  /// 「未知」处理，**不该因为读不到而挡住升级**。
+  Future<PluginManifest?> readInstalledManifest(InstalledPlugin plugin) async {
+    try {
+      final path = await directoryOf(plugin);
+      return await _readManifest(Directory(path));
+    } catch (error) {
+      debugPrint('[plugin] 读已装清单失败 ${plugin.pluginId}@${plugin.version}：$error');
+      return null;
+    }
   }
 
   Future<void> _removeOtherVersions(String pluginId, {required String keep}) async {

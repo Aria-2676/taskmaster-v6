@@ -20,6 +20,7 @@ class Task {
     this.completedAt,
     this.remindAt,
     this.recurrence = Recurrence.none,
+    this.recurrenceUntil,
     this.loopId,
     this.tags = const <Tag>[],
   });
@@ -37,6 +38,7 @@ class Task {
       completedAt: TaskDate.parseTime(row[TaskCol.completedAt] as String?),
       remindAt: row[TaskCol.remindAt] as String?,
       recurrence: row[TaskCol.recurrence] as String? ?? Recurrence.none,
+      recurrenceUntil: row[TaskCol.recurrenceUntil] as String?,
       loopId: row[TaskCol.loopId] as String?,
       tags: tags,
     );
@@ -54,6 +56,9 @@ class Task {
   /// 循环规则：`none` / `daily` / `weekly` / `monthly`。
   /// 不是 `none` 的就是**模板**（不出现在日列表，由它生成实例）。
   final String recurrence;
+
+  /// 重复截止日（`yyyy-MM-dd`，含当天）。空 = 一直重复。
+  final String? recurrenceUntil;
 
   /// 实例指回模板（`task:<模板id>`）；普通任务和模板本身为空。
   final String? loopId;

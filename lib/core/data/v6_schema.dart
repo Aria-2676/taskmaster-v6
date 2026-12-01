@@ -63,6 +63,12 @@ class TaskCol {
   static const String createdAt = 'created_at';
   static const String priority = 'priority';
 
+  /// 重复截止日（`yyyy-MM-dd`，**含当天**）。空 = 一直重复下去。
+  ///
+  /// 有它才谈得上"停"：「这个月每天背单词」和「一直每天背单词」是两种需求，
+  /// 只靠删模板表达不了前者 —— 删了历史也没了。
+  static const String recurrenceUntil = 'recurrence_until';
+
   /// 提醒时间，`yyyy-MM-dd HH:mm`。空 = 不提醒。
   ///
   /// 存本地时间字符串而不是时间戳：提醒是"用户眼里的几点"，跨时区/夏令时
@@ -83,6 +89,10 @@ class RecycledTaskCol {
   /// 一行 map 直接搬过去），所以列必须一一对应 —— 少一列，删除就报
   /// "table recycled_tasks has no column named …"。
   static const String remindAt = 'remind_at';
+
+  /// 与 [TaskCol.recurrenceUntil] 同义（整行快照要求列一一对应）。
+  static const String recurrenceUntil = 'recurrence_until';
+
   static const String taskId = 'task_id';
   static const String loopId = 'loop_id';
   static const String title = 'title';
@@ -203,7 +213,8 @@ const List<String> v6CreateTables = <String>[
     ${TaskCol.estimatedMinutes} INTEGER,
     ${TaskCol.createdAt} TEXT NOT NULL,
     ${TaskCol.priority} TEXT NOT NULL DEFAULT 'white',
-    ${TaskCol.remindAt} TEXT
+    ${TaskCol.remindAt} TEXT,
+    ${TaskCol.recurrenceUntil} TEXT
   )
   ''',
   '''
@@ -222,6 +233,7 @@ const List<String> v6CreateTables = <String>[
     ${RecycledTaskCol.createdAt} TEXT NOT NULL,
     ${RecycledTaskCol.priority} TEXT NOT NULL DEFAULT 'white',
     ${RecycledTaskCol.remindAt} TEXT,
+    ${RecycledTaskCol.recurrenceUntil} TEXT,
     ${RecycledTaskCol.deletedAt} TEXT NOT NULL,
     ${RecycledTaskCol.tagIds} TEXT
   )

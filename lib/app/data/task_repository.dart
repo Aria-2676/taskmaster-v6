@@ -131,9 +131,26 @@ class TaskRepository {
   /// 幂等：同一条模板在同一天最多一条（靠 `loop_id + cpl_time` 判断）。
   /// 先一次查出"这天已有的实例"，而不是每个模板查一次 —— 模板可能有几十条，
   /// 逐个查会在每次切日期时都打几十次 SQL。
-  Future<int> ensureRecurringFor(DateTime day) async {
+  /// 生成窗口：往前多少天、往后多少天。
+  ///
+  /// **没有窗口就是无限生成**：用户每翻一个日期都会触发一次，
+  /// 翻半年日历能造出上百条实例；而"每天"这种规则本身没有终点，
+  /// 翻到 2030 年也会老老实实生成一条。
+  ///
+  /// 往前 30 天够用户回看"上周该做什么"；往后 7 天够看到本周剩下几天。
+  /// 更远的日期宁可空白，也不要凭空往库里写东西。
+  static const int _windowPastDays = 30;
+  static const int _windowFutureDays = 7;
+
+  Future<int> ensureRecurringFor(DateTime day, {DateTime? now}) async {
     final key = TaskDate.dayKey(day);
     final day0 = DateTime(day.year, day.month, day.day);
+
+    final today = _startOfToday(now);
+    if (day0.isBefore(today.subtract(const Duration(days: _windowPastDays))) ||
+        day0.isAfter(today.add(const Duration(days: _windowFutureDays)))) {
+      return 0;
+    }
 
     final templates = await _db.query(
       V6Table.tasks,
@@ -159,7 +176,11 @@ class TaskRepository {
         final templateId = row[TaskCol.id] as int;
         final rule = row[TaskCol.recurrence] as String? ?? 'none';
         final start = TaskDate.parseDay(row[TaskCol.cplTime] as String);
-        if (!_matchesRule(rule, start, day0)) continue;
+        final untilRaw = row[TaskCol.recurrenceUntil] as String?;
+        final until = (untilRaw == null || untilRaw.isEmpty)
+            ? null
+            : TaskDate.parseDay(untilRaw);
+        if (!_matchesRule(rule, start, day0, until: until)) continue;
 
         final loopId = loopIdOf(templateId);
         if (existing.contains(loopId)) continue;
@@ -200,10 +221,26 @@ class TaskRepository {
     return created;
   }
 
-  /// 这条规则在 [day] 是否命中。[start] 是起始日（只取年月日）。
-  static bool _matchesRule(String rule, DateTime start, DateTime day) {
+  /// [now] 只给测试用：不注入的话所有窗口判断都锚死在真实今天上，
+  /// 就没办法测"下个月那天"会不会生成。
+  static DateTime _startOfToday([DateTime? now]) {
+    final base = now ?? DateTime.now();
+    return DateTime(base.year, base.month, base.day);
+  }
+
+  /// 这条规则在 [day] 是否命中。[start] 是起始日（只取年月日），
+  /// [until] 是截止日（含当天，空 = 一直重复）。
+  static bool _matchesRule(
+    String rule,
+    DateTime start,
+    DateTime day, {
+    DateTime? until,
+  }) {
     final from = DateTime(start.year, start.month, start.day);
     if (day.isBefore(from)) return false;
+    if (until != null && day.isAfter(DateTime(until.year, until.month, until.day))) {
+      return false;
+    }
     switch (rule) {
       case 'daily':
         return true;
@@ -221,10 +258,14 @@ class TaskRepository {
   }
 
   /// 改循环规则（`none` = 取消循环，这条任务变回普通任务）。
-  Future<void> setRecurrence(int id, String rule) async {
+  Future<void> setRecurrence(int id, String rule, {String? until}) async {
     await _db.update(
       V6Table.tasks,
-      <String, Object?>{TaskCol.recurrence: rule},
+      <String, Object?>{
+        TaskCol.recurrence: rule,
+        // 取消循环时顺手清掉截止日：留着它下次再开循环会莫名"只重复到某天"
+        TaskCol.recurrenceUntil: rule == 'none' ? null : until,
+      },
       where: '${TaskCol.id} = ?',
       whereArgs: <Object?>[id],
     );
@@ -509,6 +550,21 @@ class TaskRepository {
         ..[RecycledTaskCol.taskId] = id
         ..[RecycledTaskCol.deletedAt] = TaskDate.timeKey(DateTime.now())
         ..[RecycledTaskCol.tagIds] = tagIds.isEmpty ? null : tagIds.join(',');
+      // 删模板时把**未来还没发生**的实例一并清掉。
+      //
+      // 不清理的话，用户"删掉每天喝水"之后，明天那条实例还会自己冒出来 ——
+      // 因为它是之前就生成好的，不依赖模板还活着。用户会以为删不掉。
+      // 历史实例保留：那是"我那天做过什么"的记录，不该跟着规则一起消失。
+      final recurrence = row[TaskCol.recurrence] as String? ?? 'none';
+      if (recurrence != 'none') {
+        final todayKey = TaskDate.dayKey(DateTime.now());
+        await txn.delete(
+          V6Table.tasks,
+          where: '${TaskCol.loopId} = ? AND ${TaskCol.cplTime} > ? AND ${TaskCol.isOk} = 0',
+          whereArgs: <Object?>[loopIdOf(id), todayKey],
+        );
+      }
+
       await txn.insert(V6Table.recycledTasks, row);
       await txn.delete(V6Table.tasks, where: '${TaskCol.id} = ?', whereArgs: <Object?>[id]);
     });

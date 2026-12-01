@@ -279,6 +279,9 @@ class TaskEditorContentState extends State<TaskEditorContent> {
   /// 循环规则。改成非 none 之后这条会变成模板（从日列表消失，按规则生成实例）。
   late String _recurrence = widget.task?.recurrence ?? Recurrence.none;
 
+  /// 重复截止日（`yyyy-MM-dd`）。null = 一直重复。
+  late String? _recurrenceUntil = widget.task?.recurrenceUntil;
+
   /// 用户动过的字段。**没动过 = 保存时写回原值（可能是 null）**，
   /// 这是"默认值不回写"的实现点。
   final Set<String> _touched = <String>{};
@@ -351,6 +354,7 @@ class TaskEditorContentState extends State<TaskEditorContent> {
           estimatedMinutes: minutes,
           remindAt: _remindAt,
           recurrence: _recurrence,
+          recurrenceUntil: _recurrenceUntil,
           tagIds: _tagIds.toList(),
         );
       } else {
@@ -363,6 +367,7 @@ class TaskEditorContentState extends State<TaskEditorContent> {
           estimatedMinutes: minutes,
           remindAt: _remindAt,
           recurrence: _recurrence,
+          recurrenceUntil: _recurrenceUntil,
           tagIds: _tagIds.toList(),
         );
       }
@@ -546,6 +551,64 @@ class TaskEditorContentState extends State<TaskEditorContent> {
     );
   }
 
+  /// 「重复到」：只在设了循环时出现。
+  ///
+  /// 没有它就只能靠删模板来"停"，而删模板会把历史一起变成孤儿 ——
+  /// 「这个月每天背单词」这类临时性的循环必须有个终点。
+  Widget _recurrenceUntilRow(ColorScheme scheme) {
+    final until = _recurrenceUntil;
+    return Row(
+      children: <Widget>[
+        const SizedBox(width: 28),
+        Expanded(
+          child: Text(
+            until == null ? '一直重复' : '重复到 $until',
+            style: TextStyle(fontSize: 12.5, color: scheme.onSurfaceVariant),
+          ),
+        ),
+        if (until != null)
+          IconButton(
+            tooltip: '不限截止',
+            visualDensity: VisualDensity.compact,
+            onPressed: () => setState(() {
+              _recurrenceUntil = null;
+              _dirty = true;
+            }),
+            icon: Icon(Icons.close, size: 16, color: scheme.onSurfaceVariant),
+          ),
+        TextButton(
+          onPressed: _pickRecurrenceUntil,
+          style: TextButton.styleFrom(
+            visualDensity: VisualDensity.compact,
+            padding: const EdgeInsets.symmetric(horizontal: 8),
+          ),
+          child: Text(until == null ? '设截止' : '改',
+              style: const TextStyle(fontSize: 12.5)),
+        ),
+      ],
+    );
+  }
+
+  Future<void> _pickRecurrenceUntil() async {
+    final now = DateTime.now();
+    final base = _recurrenceUntil == null
+        ? now.add(const Duration(days: 30))
+        : (DateTime.tryParse(_recurrenceUntil!) ?? now);
+    final picked = await showDatePicker(
+      context: context,
+      initialDate: base.isBefore(now) ? now : base,
+      firstDate: DateTime(now.year, now.month, now.day),
+      lastDate: DateTime(now.year + 5, 12, 31),
+    );
+    if (picked == null || !mounted) return;
+    setState(() {
+      _recurrenceUntil = '${picked.year.toString().padLeft(4, '0')}-'
+          '${picked.month.toString().padLeft(2, '0')}-'
+          '${picked.day.toString().padLeft(2, '0')}';
+      _dirty = true;
+    });
+  }
+
   Future<void> _pickRecurrence() async {
     final picked = await showModalBottomSheet<String>(
       context: context,
@@ -661,6 +724,10 @@ class TaskEditorContentState extends State<TaskEditorContent> {
     // 藏起来会让用户以为没这个能力（字段管理里「隐藏」的语义是「别占地方」，
     // 而不是「这个功能不存在」）。
     rows.add(_recurrenceRow(scheme));
+    if (_recurrence != Recurrence.none) {
+      rows.add(const SizedBox(height: 10));
+      rows.add(_recurrenceUntilRow(scheme));
+    }
     rows.add(const SizedBox(height: 18));
     rows.add(_remindRow(scheme));
     rows.add(const SizedBox(height: 18));

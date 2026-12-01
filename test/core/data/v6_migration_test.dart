@@ -99,6 +99,10 @@ void main() {
     expect(taskColumns.map((c) => c['name']), contains(TaskCol.remindAt));
     expect(columns.map((c) => c['name']), contains(RecycledTaskCol.remindAt),
         reason: '回收站存整行快照，少一列删除就报 no column');
+
+    // 4 这轮加的重复截止日，同样两张表都要有
+    expect(taskColumns.map((c) => c['name']), contains(TaskCol.recurrenceUntil));
+    expect(columns.map((c) => c['name']), contains(RecycledTaskCol.recurrenceUntil));
   });
 
   test('新库建出来就是当前版本：tag_ids / remind_at 都存在', () async {
@@ -111,6 +115,6 @@ void main() {
 
     final taskColumns = await db.rawQuery('PRAGMA table_info(${V6Table.tasks})');
     expect(taskColumns.map((c) => c['name']), contains(TaskCol.remindAt));
-    expect(V6Database.version, 3);
+    expect(V6Database.version, 4);
   });
 }

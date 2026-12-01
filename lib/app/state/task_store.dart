@@ -241,6 +241,7 @@ class TaskStore extends ChangeNotifier {
     DateTime? day,
     String? remindAt,
     String recurrence = Recurrence.none,
+    String? recurrenceUntil,
   }) async {
     final trimmed = title.trim();
     if (trimmed.isEmpty) return;
@@ -255,7 +256,7 @@ class TaskStore extends ChangeNotifier {
       tagIds: tagIds,
     );
     if (recurrence != Recurrence.none) {
-      await _repo.setRecurrence(id, recurrence);
+      await _repo.setRecurrence(id, recurrence, until: recurrenceUntil);
     }
     await load();
     if (remindAt != null) {
@@ -280,6 +281,7 @@ class TaskStore extends ChangeNotifier {
     int? estimatedMinutes,
     String? remindAt,
     String recurrence = Recurrence.none,
+    String? recurrenceUntil,
     required List<int> tagIds,
   }) async {
     final trimmed = title.trim();
@@ -296,9 +298,9 @@ class TaskStore extends ChangeNotifier {
       estimatedMinutes: estimatedMinutes,
       tagIds: tagIds,
     );
-    if (recurrence != task.recurrence) {
+    if (recurrence != task.recurrence || recurrenceUntil != task.recurrenceUntil) {
       // 模板会从日列表消失、实例会出现 —— 必须重新加载才看得到
-      await _repo.setRecurrence(task.id, recurrence);
+      await _repo.setRecurrence(task.id, recurrence, until: recurrenceUntil);
     }
     await load();
     // 提醒排期跟着保存走：改了时间就重排，清空就撤掉

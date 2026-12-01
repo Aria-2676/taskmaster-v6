@@ -8,53 +8,53 @@
                      "minSupported 决定强制更新：低于它的客户端只能升级、不能跳过。留空表示不强制。"
                  ],
     "schemaVersion":  1,
-    "updatedAt":  "2026-11-23T03:09:20Z",
+    "updatedAt":  "2026-12-01T05:35:39Z",
     "minSupported":  "6.0.0",
     "latest":  {
-                   "version":  "6.1.12",
+                   "version":  "6.1.13",
                    "notes":  [
-                    "任务可以设提醒了：到点弹通知，锁屏也能看到。第一次设提醒会问一次通知权限，允许了才会响",
-                    "新增循环任务：每天 / 每周 / 每月重复，可以只重复到某个日期为止",
-                    "循环任务会按规则自动出现，勾掉今天的不影响明天；删掉规则时，已经生成的未来几条会一起清掉",
-                    "升级插件时会单独标出「这次新增了哪些权限」——以前只列全部权限，看不出变化",
-                    "日记模式加了日历热力图：最近半年的写作密度一屏就能看出来"
-                ],
+                                 "任务可以设提醒了：到点弹通知，锁屏也能看到。第一次设提醒会问一次通知权限，允许了才会响",
+                                 "新增循环任务：每天 / 每周 / 每月重复，可以只重复到某个日期为止",
+                                 "循环任务会按规则自动出现，勾掉今天的不影响明天；删掉规则时，已经生成的未来几条会一起清掉",
+                                 "升级插件时会单独标出「这次新增了哪些权限」——以前只列全部权限，看不出变化",
+                                 "日记模式加了日历热力图：最近半年的写作密度一屏就能看出来"
+                             ],
                    "downloads":  {
                                      "android-arm64-v8a":  {
-                                                               "url":  "https://github.com/Aria-2676/taskmaster-v6/releases/download/v6.1.12/app-arm64-v8a-release.apk",
+                                                               "url":  "https://github.com/Aria-2676/taskmaster-v6/releases/download/v6.1.13/app-arm64-v8a-release.apk",
                                                                "mirrors":  [
-                                                                               "https://ghfast.top/https://github.com/Aria-2676/taskmaster-v6/releases/download/v6.1.12/app-arm64-v8a-release.apk",
-                                                                               "https://gh-proxy.com/https://github.com/Aria-2676/taskmaster-v6/releases/download/v6.1.12/app-arm64-v8a-release.apk"
+                                                                               "https://ghfast.top/https://github.com/Aria-2676/taskmaster-v6/releases/download/v6.1.13/app-arm64-v8a-release.apk",
+                                                                               "https://gh-proxy.com/https://github.com/Aria-2676/taskmaster-v6/releases/download/v6.1.13/app-arm64-v8a-release.apk"
                                                                            ],
-                                                               "sha256":  "665aef9c89acac726f48fc8eeaf23820018025317e346222bd16f4dc3631a764",
-                                                               "sizeBytes":  22057646
+                                                               "sha256":  "6100aa176f9138e530e12b5fcf6fce96390a422563042488725966625bc104cd",
+                                                               "sizeBytes":  22385650
                                                            },
                                      "android-armeabi-v7a":  {
-                                                                 "url":  "https://github.com/Aria-2676/taskmaster-v6/releases/download/v6.1.12/app-armeabi-v7a-release.apk",
+                                                                 "url":  "https://github.com/Aria-2676/taskmaster-v6/releases/download/v6.1.13/app-armeabi-v7a-release.apk",
                                                                  "mirrors":  [
-                                                                                 "https://ghfast.top/https://github.com/Aria-2676/taskmaster-v6/releases/download/v6.1.12/app-armeabi-v7a-release.apk",
-                                                                                 "https://gh-proxy.com/https://github.com/Aria-2676/taskmaster-v6/releases/download/v6.1.12/app-armeabi-v7a-release.apk"
+                                                                                 "https://ghfast.top/https://github.com/Aria-2676/taskmaster-v6/releases/download/v6.1.13/app-armeabi-v7a-release.apk",
+                                                                                 "https://gh-proxy.com/https://github.com/Aria-2676/taskmaster-v6/releases/download/v6.1.13/app-armeabi-v7a-release.apk"
                                                                              ],
-                                                                 "sha256":  "8bd9326f82a9b531c0cfd726c9b897395a030f9b66e3bf6c1d7153c5dd744b6e",
-                                                                 "sizeBytes":  19941498
+                                                                 "sha256":  "0224496da88e514757f1adbc7181ac3edad60240606d9a1d8a79ab6b81a83b8b",
+                                                                 "sizeBytes":  20285882
                                                              },
                                      "android-x86_64":  {
-                                                            "url":  "https://github.com/Aria-2676/taskmaster-v6/releases/download/v6.1.12/app-x86_64-release.apk",
+                                                            "url":  "https://github.com/Aria-2676/taskmaster-v6/releases/download/v6.1.13/app-x86_64-release.apk",
                                                             "mirrors":  [
-                                                                            "https://ghfast.top/https://github.com/Aria-2676/taskmaster-v6/releases/download/v6.1.12/app-x86_64-release.apk",
-                                                                            "https://gh-proxy.com/https://github.com/Aria-2676/taskmaster-v6/releases/download/v6.1.12/app-x86_64-release.apk"
+                                                                            "https://ghfast.top/https://github.com/Aria-2676/taskmaster-v6/releases/download/v6.1.13/app-x86_64-release.apk",
+                                                                            "https://gh-proxy.com/https://github.com/Aria-2676/taskmaster-v6/releases/download/v6.1.13/app-x86_64-release.apk"
                                                                         ],
-                                                            "sha256":  "767c887847e20cc38be72f33d09aa7c629e227629fc9d4ba0a378ee30f07d66c",
-                                                            "sizeBytes":  23606950
+                                                            "sha256":  "08cb141c85a366ed338b58fab9e3d4aa3e6ce49e47aff63e3c82f43fd1492d94",
+                                                            "sizeBytes":  23934954
                                                         },
                                      "android":  {
-                                                     "url":  "https://github.com/Aria-2676/taskmaster-v6/releases/download/v6.1.12/app-arm64-v8a-release.apk",
+                                                     "url":  "https://github.com/Aria-2676/taskmaster-v6/releases/download/v6.1.13/app-arm64-v8a-release.apk",
                                                      "mirrors":  [
-                                                                     "https://ghfast.top/https://github.com/Aria-2676/taskmaster-v6/releases/download/v6.1.12/app-arm64-v8a-release.apk",
-                                                                     "https://gh-proxy.com/https://github.com/Aria-2676/taskmaster-v6/releases/download/v6.1.12/app-arm64-v8a-release.apk"
+                                                                     "https://ghfast.top/https://github.com/Aria-2676/taskmaster-v6/releases/download/v6.1.13/app-arm64-v8a-release.apk",
+                                                                     "https://gh-proxy.com/https://github.com/Aria-2676/taskmaster-v6/releases/download/v6.1.13/app-arm64-v8a-release.apk"
                                                                  ],
-                                                     "sha256":  "665aef9c89acac726f48fc8eeaf23820018025317e346222bd16f4dc3631a764",
-                                                     "sizeBytes":  22057646
+                                                     "sha256":  "6100aa176f9138e530e12b5fcf6fce96390a422563042488725966625bc104cd",
+                                                     "sizeBytes":  22385650
                                                  }
                                  }
                }
